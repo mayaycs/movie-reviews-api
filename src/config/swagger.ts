@@ -31,7 +31,12 @@ const options: swaggerJsdoc.Options = {
     },
   },
   // Works both from src/ (ts) and dist/ (compiled js).
-  apis: [path.join(__dirname, '../routes/*.{ts,js}'), path.join(__dirname, '../app.{ts,js}')],
+  apis: [globPath('../routes/*.{ts,js}'), globPath('../app.{ts,js}')],
 };
+
+/** Glob patterns need forward slashes: on Windows a `\*` would be read as an escaped literal `*`. */
+function globPath(relative: string): string {
+  return path.join(__dirname, relative).split(path.sep).join('/');
+}
 
 export const swaggerSpec = swaggerJsdoc(options);
