@@ -1,0 +1,338 @@
+# =============================================================================
+# Movie Reviews API: manual end-to-end API tests
+# =============================================================================
+# Works with the VS Code "REST Client" extension (humao.rest-client):
+#   1. Start the server:  npm run dev
+#   2. Run the requests top to bottom: click "Send Request" above each one.
+#      Later requests reuse ids and tokens from earlier responses (# @name ...).
+#
+# Each request lists the status it should return ("Expect").
+# Re-running on the same database: "Register" then returns 409 (already
+# registered). That is expected; continue from "Login".
+# =============================================================================
+
+@baseUrl = http://localhost:3000
+@contentType = application/json
+
+@aliceEmail = alice@example.com
+@bobEmail = bob@example.com
+@password = secret123
+
+
+# -----------------------------------------------------------------------------
+# 0. Health
+# -----------------------------------------------------------------------------
+
+### Health check. Expect: 200 { status: "ok", db: "connected" }
+GET {{baseUrl}}/health
+
+
+# -----------------------------------------------------------------------------
+# 1. Auth: register, login, me, refresh
+# -----------------------------------------------------------------------------
+
+### Register Alice. Expect: 201 (409 if already registered)
+POST {{baseUrl}}/api/auth/register
+Content-Type: {{contentType}}
+
+{
+  "email": "{{aliceEmail}}",
+  "password": "{{password}}"
+}
+
+### Register Bob (second user, used for permission checks). Expect: 201 (409 if already registered)
+POST {{baseUrl}}/api/auth/register
+Content-Type: {{contentType}}
+
+{
+  "email": "{{bobEmail}}",
+  "password": "{{password}}"
+}
+
+### Login as Alice. Expect: 200 { user, accessToken, refreshToken }
+# @name loginAlice
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "{{aliceEmail}}",
+  "password": "{{password}}"
+}
+
+### Login as Bob. Expect: 200
+# @name loginBob
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "{{bobEmail}}",
+  "password": "{{password}}"
+}
+
+@bobToken = {{loginBob.response.body.accessToken}}
+
+### Login with a wrong password. Expect: 401 "Invalid email or password"
+POST {{baseUrl}}/api/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "{{aliceEmail}}",
+  "password": "wrong-password"
+}
+
+### Refresh Alice's tokens (rotation: the old refresh token is now used up). Expect: 200 { accessToken, refreshToken }
+# @name refreshAlice
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: {{contentType}}
+
+{
+  "refreshToken": "{{loginAlice.response.body.refreshToken}}"
+}
+
+# From here on Alice uses the rotated pair.
+@aliceToken = {{refreshAlice.response.body.accessToken}}
+@aliceRefreshToken = {{refreshAlice.response.body.refreshToken}}
+
+### Current user (with the new access token). Expect: 200 { user }
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{aliceToken}}
+
+### Current user without a token. Expect: 401
+GET {{baseUrl}}/api/auth/me
+
+
+# -----------------------------------------------------------------------------
+# 2. Movies: create / list / search / get / update
+# -----------------------------------------------------------------------------
+
+### Create a movie as Alice (all fields). Expect: 201, averageRating 0, reviewsCount 0, createdBy = Alice
+# @name createMovie
+POST {{baseUrl}}/api/movies
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Inception",
+  "releaseYear": 2010,
+  "genre": ["Sci-Fi", "Thriller"],
+  "director": "Christopher Nolan",
+  "cast": ["Leonardo DiCaprio", "Joseph Gordon-Levitt", "Elliot Page"],
+  "description": "A thief who steals corporate secrets through dream-sharing technology is given the inverse task of planting an idea."
+}
+
+@movieId = {{createMovie.response.body.movie._id}}
+
+### Create a second movie (minimal fields: cast defaults to [], description omitted). Expect: 201
+POST {{baseUrl}}/api/movies
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Heat",
+  "releaseYear": 1995,
+  "genre": ["Crime", "Drama"],
+  "director": "Michael Mann"
+}
+
+### Create a movie without a token. Expect: 401
+POST {{baseUrl}}/api/movies
+Content-Type: {{contentType}}
+
+{
+  "title": "Unauthorized Movie",
+  "releaseYear": 2020,
+  "genre": ["Drama"],
+  "director": "Nobody"
+}
+
+### Create an invalid movie (empty genre, bad year, blank cast entry). Expect: 400 "Validation failed" with details
+POST {{baseUrl}}/api/movies
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Broken",
+  "releaseYear": 1500,
+  "genre": [],
+  "director": "Someone",
+  "cast": ["  "]
+}
+
+### List movies (public, newest first, paginated). Expect: 200 { movies, pagination }
+GET {{baseUrl}}/api/movies?page=1&limit=10
+
+### Search by cast member (also matches title and director). Expect: 200, Inception only
+GET {{baseUrl}}/api/movies?search=dicaprio
+
+### Filter by genre and year. Expect: 200, Heat only
+GET {{baseUrl}}/api/movies?genre=crime&year=1995
+
+### Get movie details (public). Expect: 200, includes cast, description, averageRating, reviewsCount
+GET {{baseUrl}}/api/movies/{{movieId}}
+
+### Get a movie with a malformed id. Expect: 400
+GET {{baseUrl}}/api/movies/not-an-id
+
+### Update the movie as its creator (partial: cast + description only). Expect: 200
+PUT {{baseUrl}}/api/movies/{{movieId}}
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "cast": ["Leonardo DiCaprio", "Joseph Gordon-Levitt", "Elliot Page", "Tom Hardy"],
+  "description": "Dom Cobb must plant an idea in a target's subconscious: inception."
+}
+
+### Update the movie as Bob (not the creator). Expect: 403
+PUT {{baseUrl}}/api/movies/{{movieId}}
+Authorization: Bearer {{bobToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Hijacked"
+}
+
+
+# -----------------------------------------------------------------------------
+# 3. Reviews: create / list / get / update / delete, plus rating sync
+# -----------------------------------------------------------------------------
+
+### Alice reviews the movie. Expect: 201
+# @name createReviewAlice
+POST {{baseUrl}}/api/movies/{{movieId}}/reviews
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 5,
+  "comment": "Mind-bending and beautifully shot."
+}
+
+@aliceReviewId = {{createReviewAlice.response.body.review._id}}
+
+### Bob reviews the movie. Expect: 201
+# @name createReviewBob
+POST {{baseUrl}}/api/movies/{{movieId}}/reviews
+Authorization: Bearer {{bobToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 4,
+  "comment": "Great, if a bit confusing."
+}
+
+@bobReviewId = {{createReviewBob.response.body.review._id}}
+
+### Bob tries to review the same movie twice. Expect: 409 "You have already reviewed this movie"
+POST {{baseUrl}}/api/movies/{{movieId}}/reviews
+Authorization: Bearer {{bobToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 1,
+  "comment": "Second review"
+}
+
+### Invalid review (rating out of range, empty comment). Expect: 400
+POST {{baseUrl}}/api/movies/{{movieId}}/reviews
+Authorization: Bearer {{bobToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 6,
+  "comment": ""
+}
+
+### Review without a token. Expect: 401
+POST {{baseUrl}}/api/movies/{{movieId}}/reviews
+Content-Type: {{contentType}}
+
+{
+  "rating": 3,
+  "comment": "Anonymous"
+}
+
+### Movie details after two reviews. Expect: 200, averageRating 4.5, reviewsCount 2
+GET {{baseUrl}}/api/movies/{{movieId}}
+
+### List the movie's reviews (public, newest first, author id + email). Expect: 200 { reviews, pagination }
+GET {{baseUrl}}/api/movies/{{movieId}}/reviews?page=1&limit=10
+
+### Get a single review (public). Expect: 200 { review }
+GET {{baseUrl}}/api/reviews/{{bobReviewId}}
+
+### Bob updates his review. Expect: 200
+PUT {{baseUrl}}/api/reviews/{{bobReviewId}}
+Authorization: Bearer {{bobToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 2,
+  "comment": "Didn't hold up on rewatch."
+}
+
+### Movie details after the update. Expect: 200, averageRating 3.5, reviewsCount 2
+GET {{baseUrl}}/api/movies/{{movieId}}
+
+### Alice tries to edit Bob's review. Expect: 403
+PUT {{baseUrl}}/api/reviews/{{bobReviewId}}
+Authorization: Bearer {{aliceToken}}
+Content-Type: {{contentType}}
+
+{
+  "rating": 5
+}
+
+### Alice tries to delete Bob's review. Expect: 403
+DELETE {{baseUrl}}/api/reviews/{{bobReviewId}}
+Authorization: Bearer {{aliceToken}}
+
+### Bob deletes his review. Expect: 204
+DELETE {{baseUrl}}/api/reviews/{{bobReviewId}}
+Authorization: Bearer {{bobToken}}
+
+### Get the deleted review. Expect: 404
+GET {{baseUrl}}/api/reviews/{{bobReviewId}}
+
+### Movie details after the delete. Expect: 200, averageRating 5, reviewsCount 1
+GET {{baseUrl}}/api/movies/{{movieId}}
+
+
+# -----------------------------------------------------------------------------
+# 4. Delete the movie (cascades to its reviews)
+# -----------------------------------------------------------------------------
+
+### Bob tries to delete Alice's movie. Expect: 403
+DELETE {{baseUrl}}/api/movies/{{movieId}}
+Authorization: Bearer {{bobToken}}
+
+### Alice deletes her movie. Expect: 204
+DELETE {{baseUrl}}/api/movies/{{movieId}}
+Authorization: Bearer {{aliceToken}}
+
+### The movie is gone. Expect: 404
+GET {{baseUrl}}/api/movies/{{movieId}}
+
+### Its reviews are gone too (cascade delete). Expect: 404
+GET {{baseUrl}}/api/reviews/{{aliceReviewId}}
+
+
+# -----------------------------------------------------------------------------
+# 5. Logout, then refresh token reuse detection
+# -----------------------------------------------------------------------------
+
+### Log Alice out (ends this session). Expect: 200 "Logged out successfully"
+POST {{baseUrl}}/api/auth/logout
+Content-Type: {{contentType}}
+
+{
+  "refreshToken": "{{aliceRefreshToken}}"
+}
+
+### Reuse the original, already-rotated refresh token. Expect: 403, all of Alice's sessions revoked
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: {{contentType}}
+
+{
+  "refreshToken": "{{loginAlice.response.body.refreshToken}}"
+}

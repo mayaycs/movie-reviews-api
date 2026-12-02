@@ -18,7 +18,7 @@ Users register and log in, add movies (title, release year, genres, director, ca
 - [API endpoints](#api-endpoints)
 - [Error format](#error-format)
 - [Project structure](#project-structure)
-- [Testing](#testing)
+- [Testing](#testing) (incl. [manual API testing with `requests.rest`](#manual-api-testing-requestsrest))
 - [Architecture notes & known limitations](#architecture-notes--known-limitations)
 
 ---
@@ -262,6 +262,16 @@ The suite covers the three levels the project calls for, written test-first (TDD
 
 - Each test file gets its own **in-memory MongoDB** (`mongodb-memory-server`), wiped between tests — no local database required. The first run downloads a `mongod` binary.
 - Notable scenarios: refresh token rotation and reuse detection, session cap, ownership checks, duplicate reviews, rating recalculation on create/update/delete (including back to 0), cascade delete, cast search.
+
+### Manual API testing (`requests.rest`)
+
+[`requests.rest`](requests.rest) walks through the whole API end to end against a running server: register, login, refresh; create, list, search, get, update and delete movies (with `cast` and `description`); create, list, get, update and delete reviews; cascade delete; logout; and refresh token reuse detection. It also includes the `400 / 401 / 403 / 404 / 409` error cases.
+
+1. Install the VS Code [REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) extension.
+2. Start the server with `npm run dev`. The file targets `http://localhost:3000`; change `@baseUrl` at the top if needed.
+3. Open `requests.rest` and click **Send Request** on each request **in order**. Later requests reuse the ids and tokens returned by earlier ones.
+
+Each request title states the expected status (e.g. `Expect: 201`). On a database that already has the two test users, the two register requests return `409`; that is expected, and the rest of the flow still works.
 
 ## Architecture notes & known limitations
 
