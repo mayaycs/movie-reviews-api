@@ -4,7 +4,7 @@ import { createApp } from '../../app';
 import { User } from '../../models/user.model';
 
 const app = createApp();
-const credentials = { email: 'maya@example.com', password: 'secret123' };
+const credentials = { email: 'eliav@example.com', password: 'secret123' };
 
 interface Tokens {
   accessToken: string;
@@ -39,16 +39,16 @@ describe('POST /api/auth/register', () => {
   it('normalizes the email (trim + lowercase)', async () => {
     const res = await request(app)
       .post('/api/auth/register')
-      .send({ email: '  Maya@Example.COM ', password: 'secret123' });
+      .send({ email: '  eliav@Example.COM ', password: 'secret123' });
     expect(res.status).toBe(201);
-    expect(res.body.user.email).toBe('maya@example.com');
+    expect(res.body.user.email).toBe('eliav@example.com');
   });
 
   it('409: rejects a duplicate email (case-insensitive)', async () => {
     await registerUser();
     const res = await request(app)
       .post('/api/auth/register')
-      .send({ ...credentials, email: 'MAYA@example.com' });
+      .send({ ...credentials, email: 'ELIAV@Example.com' });
     expect(res.status).toBe(409);
     expect(res.body.message).toMatch(/already registered/);
     expect(await User.countDocuments()).toBe(1);
@@ -57,9 +57,9 @@ describe('POST /api/auth/register', () => {
   it.each([
     ['missing body', {}],
     ['invalid email', { email: 'not-an-email', password: 'secret123' }],
-    ['short password', { email: 'maya@example.com', password: '123' }],
-    ['password over 72 chars', { email: 'maya@example.com', password: 'a'.repeat(73) }],
-    ['non-string password', { email: 'maya@example.com', password: 123456 }],
+    ['short password', { email: 'eliav@example.com', password: '123' }],
+    ['password over 72 chars', { email: 'eliav@example.com', password: 'a'.repeat(73) }],
+    ['non-string password', { email: 'eliav@example.com', password: 123456 }],
   ])('400: %s', async (_label, body) => {
     const res = await request(app).post('/api/auth/register').send(body);
     expect(res.status).toBe(400);

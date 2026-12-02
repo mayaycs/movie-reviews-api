@@ -2,7 +2,7 @@
 
 A REST API for a movie catalog with user reviews, built with **Node.js, Express 5, TypeScript (strict), MongoDB/Mongoose, Zod and JWT**.
 
-Users register and log in, add movies, and review them (1–5 stars + comment). Each movie keeps an up-to-date `averageRating` and `reviewsCount`. Authentication uses short-lived access tokens plus refresh tokens with **rotation and reuse detection**.
+Users register and log in, add movies (title, release year, genres, director, cast, description), search them, and review them (1–5 stars + comment). Each movie keeps an up-to-date `averageRating` and `reviewsCount`. Authentication uses short-lived access tokens plus refresh tokens with **rotation and reuse detection**.
 
 ---
 
@@ -95,7 +95,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 | `npm run dev`           | Start the server with hot reload (`tsx watch src/server.ts`)    |
 | `npm run build`         | Compile to `dist/` (tests excluded, via `tsconfig.build.json`)   |
 | `npm start`             | Run the compiled server (`node dist/server.js`)                  |
-| `npm test`              | Run all unit + integration tests (in-memory MongoDB)             |
+| `npm test`              | Run all tests (in-memory MongoDB)                                |
+| `npm run test:unit`     | Unit tests only (`src/tests/unit`)                               |
+| `npm run test:integration` | Integration / API tests only (`src/tests/integration`)        |
 | `npm run test:coverage` | Run tests with a coverage report                                 |
 | `npm run typecheck`     | Type-check the whole project (`tsc --noEmit`)                    |
 
@@ -151,15 +153,29 @@ Base path: `/api`. 🔒 = requires `Authorization: Bearer <accessToken>`. 👤 =
 | ------ | ----------------- | ------ | ------- | --------------------------------------------------------------------------- |
 | GET    | `/api/movies`     |        | 200     | List movies, newest first. Query: `genre`, `year`, `search`, `page`, `limit` |
 | POST   | `/api/movies`     | 🔒     | 201     | Create a movie (caller becomes `createdBy`)                                 |
-| GET    | `/api/movies/:id` |        | 200     | Movie details incl. `averageRating` and `reviewsCount`                     |
+| GET    | `/api/movies/:id` |        | 200     | Movie details incl. `averageRating` and `reviewsCount` (total reviews)     |
 | PUT    | `/api/movies/:id` | 🔒 👤 | 200     | Partially update a movie                                                    |
 | DELETE | `/api/movies/:id` | 🔒 👤 | 204     | Delete a movie **and all of its reviews**                                   |
 
 - `genre` — case-insensitive exact match against any of the movie's genres
-- `search` — case-insensitive substring match on title or director
+- `search` — case-insensitive substring match on title, director or any cast member
 - `page` ≥ 1 (default 1), `limit` 1–100 (default 10). List responses include `pagination: { page, limit, total, totalPages }`.
 
-Movie body: `title` (string), `releaseYear` (integer, 1888 – current year + 5), `genre` (1–10 strings, duplicates removed case-insensitively), `director` (string), `synopsis` (optional). `createdBy`, `averageRating` and `reviewsCount` are server-controlled and ignored if sent.
+Movie fields:
+
+| Field           | Type      | Rules                                                                          |
+| --------------- | --------- | ------------------------------------------------------------------------------ |
+| `title`         | string    | required, 1–200 chars                                                          |
+| `releaseYear`   | integer   | required, 1888 – current year + 5                                              |
+| `genre`         | string[]  | required, 1–10 entries (≤ 50 chars each), duplicates removed case-insensitively |
+| `director`      | string    | required, 1–100 chars                                                          |
+| `cast`          | string[]  | optional (default `[]`), ≤ 50 entries (1–100 chars each), duplicates removed    |
+| `description`   | string    | optional, ≤ 2000 chars                                                         |
+| `createdBy`     | ObjectId  | server-set: the user who created the movie (only they can edit/delete it)     |
+| `averageRating` | number    | server-computed, 0–5, 1 decimal place                                          |
+| `reviewsCount`  | integer   | server-computed: total number of reviews                                       |
+
+Server-controlled fields are ignored if sent. On update (`PUT`), any subset of the editable fields may be sent; omitted fields are left unchanged.
 
 ### Reviews
 
@@ -167,6 +183,7 @@ Movie body: `title` (string), `releaseYear` (integer, 1888 – current year + 5)
 | ------ | ------------------------------- | ------ | ------- | ------------------------------------------------------------------ |
 | GET    | `/api/movies/:movieId/reviews`  |        | 200     | A movie's reviews, newest first, with author `{ _id, email }`. Query: `page`, `limit` |
 | POST   | `/api/movies/:movieId/reviews`  | 🔒     | 201     | Review a movie — **one review per user per movie** (`409` otherwise) |
+| GET    | `/api/reviews/:id`              |        | 200     | A single review, with author `{ _id, email }`                       |
 | PUT    | `/api/reviews/:id`              | 🔒 👤 | 200     | Update your review's `rating` and/or `comment`                      |
 | DELETE | `/api/reviews/:id`              | 🔒 👤 | 204     | Delete your review                                                  |
 
@@ -235,8 +252,16 @@ npm run test:coverage  # with coverage
 npx jest src/tests/integration/reviews.test.ts   # a single file
 ```
 
+The suite covers the three levels the project calls for, written test-first (TDD: a failing test, then the code that makes it pass):
+
+| Level           | Where                     | What it covers                                                                                           |
+| --------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Unit**        | `src/tests/unit/`         | Each service on its own (auth, tokens, movies, reviews incl. rating maths), env validation, error mapping, OpenAPI spec validity |
+| **Integration** | `src/tests/integration/`  | The full stack wired together — routes → middleware (auth guard, Zod) → controllers → services → MongoDB |
+| **API**         | `src/tests/integration/`  | Every endpoint called over HTTP with Supertest, asserting status codes and JSON bodies: happy path, `400 / 401 / 403 / 404 / 409 / 413 / 415` |
+
 - Each test file gets its own **in-memory MongoDB** (`mongodb-memory-server`), wiped between tests — no local database required. The first run downloads a `mongod` binary.
-- **Unit tests** exercise services, env validation, the error handler and the OpenAPI spec; **integration tests** hit every endpoint over HTTP and cover the happy path plus `400 / 401 / 403 / 404 / 409` cases, token rotation and reuse, rating sync and cascade delete.
+- Notable scenarios: refresh token rotation and reuse detection, session cap, ownership checks, duplicate reviews, rating recalculation on create/update/delete (including back to 0), cascade delete, cast search.
 
 ## Architecture notes & known limitations
 

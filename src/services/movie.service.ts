@@ -29,7 +29,8 @@ export async function listMovies({ genre, year, search, page, limit }: ListMovie
   }
   if (search) {
     const pattern = { $regex: escapeRegex(search), $options: 'i' };
-    filter.$or = [{ title: pattern }, { director: pattern }];
+    // `cast` is an array: the condition matches if any cast member matches.
+    filter.$or = [{ title: pattern }, { director: pattern }, { cast: pattern }];
   }
 
   const [movies, total] = await Promise.all([

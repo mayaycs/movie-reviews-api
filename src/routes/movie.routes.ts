@@ -26,7 +26,12 @@ const router = Router();
  *           items: { type: string }
  *           example: [Sci-Fi, Thriller]
  *         director: { type: string, example: Christopher Nolan }
- *         synopsis: { type: string, example: A thief who steals corporate secrets through dream-sharing technology. }
+ *         cast:
+ *           type: array
+ *           description: Main cast members (empty when unknown)
+ *           items: { type: string }
+ *           example: [Leonardo DiCaprio, Joseph Gordon-Levitt, Elliot Page]
+ *         description: { type: string, example: A thief who steals corporate secrets through dream-sharing technology. }
  *         averageRating: { type: number, minimum: 0, maximum: 5, example: 4.5 }
  *         reviewsCount: { type: integer, minimum: 0, example: 2 }
  *         createdBy: { type: string, description: Id of the user who created the movie, example: 665f1c2e8b3e4a0012345678 }
@@ -45,7 +50,13 @@ const router = Router();
  *           items: { type: string, minLength: 1, maxLength: 50 }
  *           example: [Sci-Fi, Thriller]
  *         director: { type: string, minLength: 1, maxLength: 100, example: Christopher Nolan }
- *         synopsis: { type: string, maxLength: 2000, example: A thief who steals corporate secrets through dream-sharing technology. }
+ *         cast:
+ *           type: array
+ *           description: Optional, defaults to []. Duplicates are removed case-insensitively.
+ *           maxItems: 50
+ *           items: { type: string, minLength: 1, maxLength: 100 }
+ *           example: [Leonardo DiCaprio, Joseph Gordon-Levitt, Elliot Page]
+ *         description: { type: string, maxLength: 2000, example: A thief who steals corporate secrets through dream-sharing technology. }
  *     MovieUpdateInput:
  *       type: object
  *       minProperties: 1
@@ -59,7 +70,11 @@ const router = Router();
  *           maxItems: 10
  *           items: { type: string, minLength: 1, maxLength: 50 }
  *         director: { type: string, minLength: 1, maxLength: 100 }
- *         synopsis: { type: string, maxLength: 2000 }
+ *         cast:
+ *           type: array
+ *           maxItems: 50
+ *           items: { type: string, minLength: 1, maxLength: 100 }
+ *         description: { type: string, maxLength: 2000 }
  *     MovieResponse:
  *       type: object
  *       properties:
@@ -135,7 +150,7 @@ const router = Router();
  *         schema: { type: integer, example: 2010 }
  *       - in: query
  *         name: search
- *         description: Case-insensitive substring match on title or director
+ *         description: Case-insensitive substring match on title, director or any cast member
  *         schema: { type: string, example: nolan }
  *       - in: query
  *         name: page

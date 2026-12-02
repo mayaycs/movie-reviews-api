@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { Movie } from '../../models/movie.model';
 import { Review } from '../../models/review.model';
+import { User } from '../../models/user.model';
 import { listReviewsQuerySchema } from '../../schemas/review.schema';
 import * as movieService from '../../services/movie.service';
 import * as reviewService from '../../services/review.service';
@@ -113,6 +114,19 @@ describe('review.service', () => {
       const { reviews, pagination } = await reviewService.listMovieReviews(movieId, { page: 2, limit: 1 });
       expect(reviews.map((r) => r.comment)).toEqual(['a']);
       expect(pagination).toEqual({ page: 2, limit: 1, total: 2, totalPages: 2 });
+    });
+  });
+
+  describe('getReviewById', () => {
+    it('returns the review with the author populated (id + email only)', async () => {
+      const userDoc = await User.create({ email: 'author@example.com', password: 'hash' });
+      const created = await reviewService.createReview(movieId, userDoc.id, { rating: 4, comment: 'x' });
+      const review = await reviewService.getReviewById(created.id);
+      expect(review.toJSON().userId).toEqual({ _id: userDoc._id, email: 'author@example.com' });
+    });
+
+    it('throws 404 for an unknown review', async () => {
+      await expectAppError(reviewService.getReviewById(new Types.ObjectId().toString()), 404);
     });
   });
 

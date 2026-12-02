@@ -4,7 +4,7 @@ import * as authService from '../../services/auth.service';
 import { generateTokens, hashToken } from '../../services/token.service';
 import { AppError } from '../../utils/AppError';
 
-const credentials = { email: 'maya@example.com', password: 'secret123' };
+const credentials = { email: 'eliav@example.com', password: 'secret123' };
 
 async function expectAppError(promise: Promise<unknown>, statusCode: number): Promise<void> {
   await expect(promise).rejects.toBeInstanceOf(AppError);

@@ -29,10 +29,10 @@ import {
  *       description: The review's author (populated; only id and email are exposed)
  *       properties:
  *         _id: { type: string, example: 665f1c2e8b3e4a0012345678 }
- *         email: { type: string, format: email, example: maya@example.com }
+ *         email: { type: string, format: email, example: eliav@example.com }
  *     ReviewWithAuthor:
  *       type: object
- *       description: A review as returned by the list endpoint, with `userId` populated.
+ *       description: A review as returned by the read endpoints, with `userId` populated.
  *       properties:
  *         _id: { type: string, example: 665f1c2e8b3e4a00123456aa }
  *         movieId: { type: string, example: 665f1c2e8b3e4a0012345679 }
@@ -160,6 +160,23 @@ export const reviewsRouter = Router();
 /**
  * @openapi
  * /api/reviews/{id}:
+ *   get:
+ *     summary: Get a review by id
+ *     description: Public. Includes the author's id and email.
+ *     tags: [Reviews]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ReviewId'
+ *     responses:
+ *       200:
+ *         description: The review
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 review: { $ref: '#/components/schemas/ReviewWithAuthor' }
+ *       400: { $ref: '#/components/responses/ValidationError' }
+ *       404: { $ref: '#/components/responses/ReviewNotFound' }
  *   put:
  *     summary: Update a review (author only)
  *     description: The parent movie's `averageRating` and `reviewsCount` are recalculated.
@@ -199,6 +216,7 @@ export const reviewsRouter = Router();
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { $ref: '#/components/responses/ReviewNotFound' }
  */
+reviewsRouter.get('/:id', validate({ params: reviewIdParamsSchema }), reviewController.getById);
 reviewsRouter.put(
   '/:id',
   verifyAccessToken,

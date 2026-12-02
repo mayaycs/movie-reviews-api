@@ -14,14 +14,14 @@ const router = Router();
  *       type: object
  *       properties:
  *         _id: { type: string, example: 665f1c2e8b3e4a0012345678 }
- *         email: { type: string, format: email, example: maya@example.com }
+ *         email: { type: string, format: email, example: eliav@example.com }
  *         createdAt: { type: string, format: date-time }
  *         updatedAt: { type: string, format: date-time }
  *     Credentials:
  *       type: object
  *       required: [email, password]
  *       properties:
- *         email: { type: string, format: email, example: maya@example.com }
+ *         email: { type: string, format: email, example: eliav@example.com }
  *         password: { type: string, minLength: 6, maxLength: 72, example: secret123 }
  *     RefreshTokenBody:
  *       type: object

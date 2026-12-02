@@ -19,6 +19,10 @@ export interface RatingStats {
 
 const DUPLICATE_REVIEW_MESSAGE = 'You have already reviewed this movie';
 
+// Expose only the author's id and email. The model is passed explicitly so
+// populate doesn't depend on User being registered elsewhere.
+const AUTHOR_POPULATE = { path: 'userId', select: 'email', model: User };
+
 function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 11000;
 }
@@ -76,12 +80,19 @@ export async function listMovieReviews(movieId: string, { page, limit }: ListRev
       .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
-      // Pass the model explicitly so populate doesn't depend on User being registered elsewhere.
-      .populate({ path: 'userId', select: 'email', model: User }),
+      .populate(AUTHOR_POPULATE),
     Review.countDocuments(filter),
   ]);
 
   return { reviews, pagination: buildPagination(page, limit, total) };
+}
+
+export async function getReviewById(id: string): Promise<ReviewDocument> {
+  const review = await Review.findById(id).populate(AUTHOR_POPULATE);
+  if (!review) {
+    throw AppError.notFound('Review not found');
+  }
+  return review;
 }
 
 /** Loads the review and verifies `userId` wrote it (404 if missing, 403 if not the author). */

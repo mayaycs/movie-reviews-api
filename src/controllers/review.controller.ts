@@ -23,6 +23,11 @@ export async function listForMovie(req: ReviewRequest<MovieReviewsParams>, res: 
   res.status(200).json(result);
 }
 
+export async function getById(req: ReviewRequest<ReviewIdParams>, res: Response): Promise<void> {
+  const review = await reviewService.getReviewById(req.params.id);
+  res.status(200).json({ review });
+}
+
 export async function update(req: ReviewRequest<ReviewIdParams, UpdateReviewInput>, res: Response): Promise<void> {
   const review = await reviewService.updateReview(req.params.id, requireUserId(req), req.body);
   res.status(200).json({ review });

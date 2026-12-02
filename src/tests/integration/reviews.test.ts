@@ -224,6 +224,34 @@ describe('GET /api/movies/:movieId/reviews', () => {
   });
 });
 
+describe('GET /api/reviews/:id', () => {
+  it('200: is public and returns the review with its author id/email', async () => {
+    const reviewId = await createReview(movieId, bob.token);
+    const res = await request(app).get(`/api/reviews/${reviewId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.review).toMatchObject({ _id: reviewId, movieId, ...goodReview });
+    expect(res.body.review.userId).toEqual({ _id: bob.userId, email: bob.email });
+  });
+
+  it('404: unknown review', async () => {
+    const res = await request(app).get(`/api/reviews/${missingId}`);
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe('Review not found');
+  });
+
+  it('404: after the review was deleted', async () => {
+    const reviewId = await createReview(movieId, bob.token);
+    await request(app).delete(`/api/reviews/${reviewId}`).set(auth(bob.token)).expect(204);
+    expect((await request(app).get(`/api/reviews/${reviewId}`)).status).toBe(404);
+  });
+
+  it('400: malformed id', async () => {
+    const res = await request(app).get('/api/reviews/nope');
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('PUT /api/reviews/:id', () => {
   let reviewId: string;
 
@@ -410,7 +438,8 @@ describe('Swagger docs', () => {
     const nested = res.body.paths['/api/movies/{movieId}/reviews'];
     const single = res.body.paths['/api/reviews/{id}'];
     expect(Object.keys(nested)).toEqual(expect.arrayContaining(['get', 'post']));
-    expect(Object.keys(single)).toEqual(expect.arrayContaining(['put', 'delete']));
+    expect(Object.keys(single)).toEqual(expect.arrayContaining(['get', 'put', 'delete']));
+    expect(single.get.security).toBeUndefined();
     expect(nested.post.security).toEqual([{ bearerAuth: [] }]);
     expect(nested.get.security).toBeUndefined();
     expect(Object.keys(nested.post.responses)).toEqual(expect.arrayContaining(['201', '400', '401', '404', '409']));

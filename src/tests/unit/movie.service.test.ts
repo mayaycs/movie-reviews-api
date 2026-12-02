@@ -42,6 +42,16 @@ describe('movie.service', () => {
       expect(pagination).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
     });
 
+    it('search matches title, director or any cast member', async () => {
+      await movieService.createMovie({ ...movieData, title: 'Heat', director: 'Michael Mann', cast: ['Al Pacino'] }, ownerId);
+      await movieService.createMovie({ ...movieData, title: 'Collateral', director: 'Michael Mann', cast: ['Tom Cruise'] }, ownerId);
+      const titles = async (search: string) =>
+        (await movieService.listMovies({ ...defaultQuery, search })).movies.map((m) => m.title).sort();
+      expect(await titles('pacino')).toEqual(['Heat']);
+      expect(await titles('mann')).toEqual(['Collateral', 'Heat']);
+      expect(await titles('collat')).toEqual(['Collateral']);
+    });
+
     it('escapes regex metacharacters in genre and search', async () => {
       await movieService.createMovie({ ...movieData, title: 'What? (2020)', genre: ['C++'] }, ownerId);
       expect((await movieService.listMovies({ ...defaultQuery, search: '? (2020)' })).movies).toHaveLength(1);

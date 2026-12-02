@@ -18,12 +18,25 @@ const releaseYear = z
   .min(MIN_RELEASE_YEAR, `releaseYear must be ${MIN_RELEASE_YEAR} or later`)
   .max(MAX_RELEASE_YEAR, `releaseYear must be ${MAX_RELEASE_YEAR} or earlier`);
 
+/** Drops case-insensitive duplicates, keeping the first spelling (and the order). */
+const dedupeCaseInsensitive = (list: string[]): string[] =>
+  list.filter((item, i) => list.findIndex((o) => o.toLowerCase() === item.toLowerCase()) === i);
+
+export const MAX_GENRES = 10;
+export const MAX_CAST = 50;
+
 const genre = z
   .array(nonEmptyString('genre', 50))
   .min(1, 'At least one genre is required')
-  .max(10, 'At most 10 genres are allowed')
-  // Drop case-insensitive duplicates, keeping the first spelling.
-  .transform((list) => list.filter((g, i) => list.findIndex((o) => o.toLowerCase() === g.toLowerCase()) === i));
+  .max(MAX_GENRES, `At most ${MAX_GENRES} genres are allowed`)
+  .transform(dedupeCaseInsensitive);
+
+// May be empty (unknown cast, animation, documentaries...). No Zod default on
+// purpose: in updates an omitted cast must stay untouched, not reset to [].
+const cast = z
+  .array(nonEmptyString('cast member', 100))
+  .max(MAX_CAST, `At most ${MAX_CAST} cast members are allowed`)
+  .transform(dedupeCaseInsensitive);
 
 export const movieIdParamsSchema = z.object({ id: objectId });
 
@@ -33,7 +46,8 @@ export const createMovieSchema = z.object({
   releaseYear,
   genre,
   director: nonEmptyString('director', 100),
-  synopsis: z.string().trim().max(2000, 'synopsis must be at most 2000 characters').optional(),
+  cast: cast.optional(),
+  description: z.string().trim().max(2000, 'description must be at most 2000 characters').optional(),
 });
 
 export const updateMovieSchema = createMovieSchema
@@ -51,7 +65,7 @@ export const listMoviesQuerySchema = z.object({
     .min(MIN_RELEASE_YEAR)
     .max(MAX_RELEASE_YEAR)
     .optional(),
-  /** Case-insensitive substring match on title or director. */
+  /** Case-insensitive substring match on title, director or any cast member. */
   search: optionalQueryString('search'),
   ...paginationQueryShape,
 });

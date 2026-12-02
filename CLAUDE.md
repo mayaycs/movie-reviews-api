@@ -18,7 +18,7 @@ Maintain strict separation of concerns across directories (designed to plug in a
 
 ## Domain & Business Logic Decisions
 - **Users:** `email` (unique), `password` (hashed), `refreshTokens` (string array for rotation).
-- **Movies:** `title` (string), `releaseYear` (number), `genre` (string[], at least one), `director` (string), `synopsis` (string, optional), `createdBy` (User ObjectId ref — the owner), `averageRating` (number, default 0), `reviewsCount` (number, default 0), plus `createdAt`/`updatedAt` timestamps.
+- **Movies:** `title` (string), `releaseYear` (number), `genre` (string[], at least one), `director` (string), `cast` (string[], optional, default `[]`), `description` (string, optional), `createdBy` (User ObjectId ref — the owner), `averageRating` (number, default 0), `reviewsCount` (number, default 0), plus `createdAt`/`updatedAt` timestamps.
 - **Reviews:** `movieId` (Movie ObjectId ref), `userId` (User ObjectId ref), `rating` (1-5), `comment` (string). Enforce 1 review per user per movie.
 - **Rating Sync:** Whenever a review is created, updated, or deleted, recalculate and update `averageRating` and `reviewsCount` on the parent Movie document (handle 0 reviews safely -> `averageRating: 0`, never `NaN`).
 - **Permissions:**

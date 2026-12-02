@@ -10,7 +10,8 @@ const inception = {
   releaseYear: 2010,
   genre: ['Sci-Fi', 'Thriller'],
   director: 'Christopher Nolan',
-  synopsis: 'A thief steals secrets through dreams.',
+  cast: ['Leonardo DiCaprio', 'Joseph Gordon-Levitt', 'Elliot Page'],
+  description: 'A thief steals secrets through dreams.',
 };
 
 interface TestUser {
@@ -18,7 +19,7 @@ interface TestUser {
   token: string;
 }
 
-async function registerUser(email = 'maya@example.com'): Promise<TestUser> {
+async function registerUser(email = 'eliav@example.com'): Promise<TestUser> {
   const res = await request(app).post('/api/auth/register').send({ email, password: 'secret123' });
   expect(res.status).toBe(201);
   return { userId: res.body.user._id, token: res.body.accessToken };
@@ -52,16 +53,38 @@ describe('POST /api/movies', () => {
     expect(await Movie.countDocuments()).toBe(1);
   });
 
-  it('trims strings, dedupes genres and allows omitting synopsis', async () => {
+  it('trims strings and dedupes genres and cast (case-insensitive)', async () => {
     const { token } = await registerUser();
     const res = await request(app)
       .post('/api/movies')
       .set(auth(token))
-      .send({ title: '  Heat ', releaseYear: 1995, genre: ['Crime', 'crime', ' Drama '], director: ' Michael Mann ' });
+      .send({
+        title: '  Heat ',
+        releaseYear: 1995,
+        genre: ['Crime', 'crime', ' Drama '],
+        director: ' Michael Mann ',
+        cast: [' Al Pacino ', 'Robert De Niro', 'al pacino'],
+        description: '  A heist thriller.  ',
+      });
 
     expect(res.status).toBe(201);
-    expect(res.body.movie).toMatchObject({ title: 'Heat', genre: ['Crime', 'Drama'], director: 'Michael Mann' });
-    expect(res.body.movie).not.toHaveProperty('synopsis');
+    expect(res.body.movie).toMatchObject({
+      title: 'Heat',
+      genre: ['Crime', 'Drama'],
+      director: 'Michael Mann',
+      cast: ['Al Pacino', 'Robert De Niro'],
+      description: 'A heist thriller.',
+    });
+  });
+
+  it('allows omitting cast (defaults to []) and description', async () => {
+    const { token } = await registerUser();
+    const { cast: _cast, description: _description, ...minimal } = inception;
+    const res = await request(app).post('/api/movies').set(auth(token)).send(minimal);
+
+    expect(res.status).toBe(201);
+    expect(res.body.movie.cast).toEqual([]);
+    expect(res.body.movie).not.toHaveProperty('description');
   });
 
   it('ignores client-supplied createdBy / averageRating / reviewsCount', async () => {
@@ -98,7 +121,12 @@ describe('POST /api/movies', () => {
     ['genre as a string', { ...inception, genre: 'Drama' }],
     ['empty genre list', { ...inception, genre: [] }],
     ['blank genre entry', { ...inception, genre: ['Drama', ' '] }],
-    ['synopsis too long', { ...inception, synopsis: 'x'.repeat(2001) }],
+    ['description too long', { ...inception, description: 'x'.repeat(2001) }],
+    ['description not a string', { ...inception, description: 42 }],
+    ['cast as a string', { ...inception, cast: 'Leonardo DiCaprio' }],
+    ['blank cast entry', { ...inception, cast: ['Leonardo DiCaprio', '  '] }],
+    ['cast entry too long', { ...inception, cast: ['x'.repeat(101)] }],
+    ['too many cast members', { ...inception, cast: Array.from({ length: 51 }, (_, i) => `Actor ${i}`) }],
   ])('400: rejects %s', async (_label, body) => {
     const { token } = await registerUser();
     const res = await request(app).post('/api/movies').set(auth(token)).send(body);
@@ -112,11 +140,11 @@ describe('POST /api/movies', () => {
 
 describe('GET /api/movies', () => {
   const catalog = [
-    { title: 'Inception', releaseYear: 2010, genre: ['Sci-Fi', 'Thriller'], director: 'Christopher Nolan' },
-    { title: 'Interstellar', releaseYear: 2014, genre: ['Sci-Fi', 'Drama'], director: 'Christopher Nolan' },
-    { title: 'The Social Network', releaseYear: 2010, genre: ['Drama'], director: 'David Fincher' },
-    { title: 'Se7en', releaseYear: 1995, genre: ['Crime', 'Thriller'], director: 'David Fincher' },
-    { title: 'Heat', releaseYear: 1995, genre: ['Crime', 'Drama'], director: 'Michael Mann' },
+    { title: 'Inception', releaseYear: 2010, genre: ['Sci-Fi', 'Thriller'], director: 'Christopher Nolan', cast: ['Leonardo DiCaprio'] },
+    { title: 'Interstellar', releaseYear: 2014, genre: ['Sci-Fi', 'Drama'], director: 'Christopher Nolan', cast: ['Matthew McConaughey'] },
+    { title: 'The Social Network', releaseYear: 2010, genre: ['Drama'], director: 'David Fincher', cast: ['Jesse Eisenberg'] },
+    { title: 'Se7en', releaseYear: 1995, genre: ['Crime', 'Thriller'], director: 'David Fincher', cast: ['Brad Pitt', 'Morgan Freeman'] },
+    { title: 'Heat', releaseYear: 1995, genre: ['Crime', 'Drama'], director: 'Michael Mann', cast: ['Al Pacino', 'Robert De Niro'] },
   ];
 
   beforeEach(async () => {
@@ -166,6 +194,15 @@ describe('GET /api/movies', () => {
   it('searches director (case-insensitive substring)', async () => {
     const res = await request(app).get('/api/movies').query({ search: 'fincher' });
     expect(titlesOf(res).sort()).toEqual(['Se7en', 'The Social Network']);
+  });
+
+  it('searches cast members (case-insensitive substring)', async () => {
+    const res = await request(app).get('/api/movies').query({ search: 'de niro' });
+    expect(res.status).toBe(200);
+    expect(titlesOf(res)).toEqual(['Heat']);
+
+    const partial = await request(app).get('/api/movies').query({ search: 'freem' });
+    expect(titlesOf(partial)).toEqual(['Se7en']);
   });
 
   it('treats regex characters in search literally', async () => {
@@ -269,6 +306,24 @@ describe('PUT /api/movies/:id', () => {
     expect(stored?.title).toBe('Inception (Director’s Cut)');
   });
 
+  it('keeps cast and description when they are not part of the update', async () => {
+    const res = await put(movieId, { title: 'Renamed' }, owner.token);
+    expect(res.status).toBe(200);
+    expect(res.body.movie).toMatchObject({ cast: inception.cast, description: inception.description });
+  });
+
+  it('200: updates cast and description', async () => {
+    const res = await put(movieId, { cast: ['Tom Hardy'], description: 'New description' }, owner.token);
+    expect(res.status).toBe(200);
+    expect(res.body.movie).toMatchObject({ cast: ['Tom Hardy'], description: 'New description' });
+  });
+
+  it('200: cast can be cleared with an empty list', async () => {
+    const res = await put(movieId, { cast: [] }, owner.token);
+    expect(res.status).toBe(200);
+    expect(res.body.movie.cast).toEqual([]);
+  });
+
   it('cannot change createdBy or rating stats', async () => {
     const res = await put(
       movieId,
@@ -306,6 +361,8 @@ describe('PUT /api/movies/:id', () => {
     ['blank title', { title: '' }],
     ['empty genre list', { genre: [] }],
     ['invalid releaseYear', { releaseYear: 'soon' }],
+    ['blank cast entry', { cast: [''] }],
+    ['description too long', { description: 'x'.repeat(2001) }],
   ])('400: rejects %s', async (_label, body) => {
     const res = await put(movieId, body, owner.token);
     expect(res.status).toBe(400);
@@ -375,5 +432,16 @@ describe('Swagger docs', () => {
     expect(Object.keys(res.body.paths['/api/movies'])).toEqual(expect.arrayContaining(['get', 'post']));
     expect(Object.keys(res.body.paths['/api/movies/{id}'])).toEqual(expect.arrayContaining(['get', 'put', 'delete']));
     expect(res.body.paths['/api/movies'].post.security).toEqual([{ bearerAuth: [] }]);
+  });
+
+  it('documents every movie data field, including cast and description', async () => {
+    const res = await request(app).get('/api-docs.json');
+    const { Movie: movie, MovieInput: input, MovieUpdateInput: update } = res.body.components.schemas;
+    const fields = ['title', 'releaseYear', 'genre', 'director', 'cast', 'description'];
+    for (const schema of [movie, input, update]) {
+      expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(fields));
+      expect(schema.properties).not.toHaveProperty('synopsis');
+    }
+    expect(movie.properties).toEqual(expect.objectContaining({ averageRating: expect.any(Object), reviewsCount: expect.any(Object) }));
   });
 });
