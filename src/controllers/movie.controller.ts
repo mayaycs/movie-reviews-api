@@ -1,15 +1,10 @@
 import type { Request, Response } from 'express';
 import type { CreateMovieInput, ListMoviesQuery, MovieIdParams, UpdateMovieInput } from '../schemas/movie.schema';
 import * as movieService from '../services/movie.service';
-import { AppError } from '../utils/AppError';
+import { requireUserId } from '../utils/requireUserId';
 
 // Params / body / query are already validated & normalized by the Zod `validate` middleware.
 type MovieRequest<P = Record<string, string>, B = unknown> = Request<P, unknown, B>;
-
-function requireUserId(req: Request<unknown, unknown, unknown, unknown>): string {
-  if (!req.user) throw AppError.unauthorized();
-  return req.user.userId;
-}
 
 export async function create(req: MovieRequest<Record<string, string>, CreateMovieInput>, res: Response): Promise<void> {
   const movie = await movieService.createMovie(req.body, requireUserId(req));

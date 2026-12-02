@@ -54,6 +54,30 @@ describe('auth.service', () => {
       await expectAppError(authService.login({ ...credentials, password: 'wrong-pass' }), 401);
       await expectAppError(authService.login({ ...credentials, email: 'nobody@example.com' }), 401);
     });
+
+    it('still runs a bcrypt comparison for an unknown email (no timing leak)', async () => {
+      const compareSpy = jest.spyOn(bcrypt, 'compare');
+      try {
+        await expectAppError(authService.login({ ...credentials, email: 'nobody@example.com' }), 401);
+        expect(compareSpy).toHaveBeenCalled();
+        // Compared against a real bcrypt hash, not an empty string.
+        expect(compareSpy.mock.calls[0][1]).toMatch(/^\$2[aby]\$10\$/);
+      } finally {
+        compareSpy.mockRestore();
+      }
+    });
+
+    it(`keeps at most ${authService.MAX_SESSIONS} sessions, dropping the oldest`, async () => {
+      // register() already started session #1.
+      const logins = [];
+      for (let i = 0; i < authService.MAX_SESSIONS + 2; i++) {
+        logins.push(await authService.login(credentials));
+      }
+      const stored = await User.findOne({ email: credentials.email });
+      expect(stored?.refreshTokens).toHaveLength(authService.MAX_SESSIONS);
+      // The newest sessions are the ones kept, in order.
+      expect(stored?.refreshTokens).toEqual(logins.slice(-authService.MAX_SESSIONS).map((t) => hashToken(t.refreshToken)));
+    });
   });
 
   describe('refresh', () => {

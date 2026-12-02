@@ -1,14 +1,9 @@
 import type { QueryFilter } from 'mongoose';
 import { Movie, type IMovie, type MovieDocument } from '../models/movie.model';
+import { Review } from '../models/review.model';
+import { buildPagination, type Pagination } from '../schemas/common.schema';
 import type { CreateMovieInput, ListMoviesQuery, UpdateMovieInput } from '../schemas/movie.schema';
 import { AppError } from '../utils/AppError';
-
-export interface Pagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
 
 export interface MovieList {
   movies: MovieDocument[];
@@ -45,7 +40,7 @@ export async function listMovies({ genre, year, search, page, limit }: ListMovie
     Movie.countDocuments(filter),
   ]);
 
-  return { movies, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  return { movies, pagination: buildPagination(page, limit, total) };
 }
 
 export async function getMovieById(id: string): Promise<MovieDocument> {
@@ -73,7 +68,7 @@ export async function updateMovie(id: string, userId: string, data: UpdateMovieI
 
 export async function deleteMovie(id: string, userId: string): Promise<void> {
   const movie = await getOwnedMovie(id, userId);
-  // TODO(reviews module): cascade-delete the movie's reviews here,
-  // e.g. `await Review.deleteMany({ movieId: movie._id })`.
+  // Cascade: a movie's reviews are meaningless without it.
+  await Review.deleteMany({ movieId: movie._id });
   await movie.deleteOne();
 }

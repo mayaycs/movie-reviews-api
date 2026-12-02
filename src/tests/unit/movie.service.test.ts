@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { Movie } from '../../models/movie.model';
+import { Review } from '../../models/review.model';
 import { listMoviesQuerySchema, type CreateMovieInput } from '../../schemas/movie.schema';
 import * as movieService from '../../services/movie.service';
 import { AppError } from '../../utils/AppError';
@@ -78,6 +79,19 @@ describe('movie.service', () => {
       const movie = await movieService.createMovie(movieData, ownerId);
       await movieService.deleteMovie(movie.id, ownerId);
       expect(await Movie.findById(movie.id)).toBeNull();
+    });
+
+    it("cascade-deletes the movie's reviews only", async () => {
+      const movie = await movieService.createMovie(movieData, ownerId);
+      const other = await movieService.createMovie(movieData, ownerId);
+      await Review.create([
+        { movieId: movie._id, userId: ownerId, rating: 4, comment: 'a' },
+        { movieId: movie._id, userId: otherId, rating: 2, comment: 'b' },
+        { movieId: other._id, userId: otherId, rating: 5, comment: 'c' },
+      ]);
+      await movieService.deleteMovie(movie.id, ownerId);
+      expect(await Review.countDocuments({ movieId: movie._id })).toBe(0);
+      expect(await Review.countDocuments({ movieId: other._id })).toBe(1);
     });
 
     it('throws 403 for a non-creator and keeps the movie', async () => {

@@ -45,6 +45,24 @@ describe('App infrastructure', () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ message: 'Malformed JSON body' });
   });
+
+  it('returns 413 (not 500) for a JSON body over the size limit', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ email: 'a@b.co', password: 'x'.repeat(200 * 1024) }));
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ message: 'request entity too large' });
+  });
+
+  it('returns 415 (not 500) for an unsupported body charset', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .set('Content-Type', 'application/json; charset=latin1')
+      .send('{}');
+    expect(res.status).toBe(415);
+    expect(res.body).toEqual({ message: 'unsupported charset "LATIN1"' });
+  });
 });
 
 describe('Error handler + validate middleware wiring', () => {

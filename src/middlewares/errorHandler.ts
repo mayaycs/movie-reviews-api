@@ -25,6 +25,19 @@ function isBodyParserSyntaxError(err: unknown): boolean {
   );
 }
 
+/**
+ * Returns the 4xx status carried by an error raised by Express / body-parser
+ * (`http-errors` style: `status` or `statusCode`), e.g. 413 payload too large,
+ * 415 unsupported charset. 5xx and non-numeric values are ignored so they
+ * still fall through to the generic 500.
+ */
+function getClientErrorStatus(err: unknown): number | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const { status, statusCode } = err as { status?: unknown; statusCode?: unknown };
+  const code = typeof status === 'number' ? status : statusCode;
+  return typeof code === 'number' && Number.isInteger(code) && code >= 400 && code < 500 ? code : undefined;
+}
+
 /** Maps any thrown value to an HTTP status + JSON body. Exported for unit tests. */
 export function resolveError(err: unknown): ResolvedError {
   if (err instanceof AppError) {
@@ -66,6 +79,13 @@ export function resolveError(err: unknown): ResolvedError {
       status: 409,
       body: { message: 'Duplicate resource', details: err.keyValue },
     };
+  }
+
+  const clientStatus = getClientErrorStatus(err);
+  if (clientStatus !== undefined) {
+    // http-errors marks 4xx messages as safe to expose (e.g. "request entity too large").
+    const exposable = (err as { expose?: unknown }).expose === true && err instanceof Error;
+    return { status: clientStatus, body: { message: exposable ? err.message : 'Bad Request' } };
   }
 
   return { status: 500, body: { message: 'Internal Server Error' } };

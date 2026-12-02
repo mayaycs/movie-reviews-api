@@ -6,8 +6,22 @@ import { generateTokens, hashToken, verifyRefreshToken, type TokenPair } from '.
 
 const SALT_ROUNDS = 10;
 
+/**
+ * Max concurrent sessions (stored refresh tokens) per user. When exceeded the
+ * oldest session is dropped, so the array can never grow unbounded.
+ */
+export const MAX_SESSIONS = 10;
+
 export interface AuthResult extends TokenPair {
   user: PublicUser;
+}
+
+// Hash compared against when the email is unknown, so login takes the same
+// time whether or not the user exists. Computed lazily, once.
+let dummyHashPromise: Promise<string> | undefined;
+function getDummyHash(): Promise<string> {
+  dummyHashPromise ??= bcrypt.hash('dummy-password-for-timing-safety', SALT_ROUNDS);
+  return dummyHashPromise;
 }
 
 export function toPublicUser(user: UserDocument): PublicUser {
@@ -19,10 +33,16 @@ export function toPublicUser(user: UserDocument): PublicUser {
   };
 }
 
-/** Issues a fresh token pair and records the refresh token as a new session. */
+/**
+ * Issues a fresh token pair and records the refresh token as a new session,
+ * keeping only the newest MAX_SESSIONS (atomic `$push` + `$slice`).
+ */
 async function startSession(userId: string): Promise<TokenPair> {
   const tokens = generateTokens(userId);
-  await User.updateOne({ _id: userId }, { $push: { refreshTokens: hashToken(tokens.refreshToken) } });
+  await User.updateOne(
+    { _id: userId },
+    { $push: { refreshTokens: { $each: [hashToken(tokens.refreshToken)], $slice: -MAX_SESSIONS } } },
+  );
   return tokens;
 }
 
@@ -39,8 +59,11 @@ export async function register({ email, password }: RegisterInput): Promise<Auth
 
 export async function login({ email, password }: LoginInput): Promise<AuthResult> {
   const user = await User.findOne({ email });
-  // Same message for unknown email and wrong password, to avoid user enumeration.
-  if (!user || !(await bcrypt.compare(password, user.password))) {
+  // Always run bcrypt (against a dummy hash for unknown emails) and use the same
+  // message for both failures, so neither the response nor its timing reveals
+  // whether the email is registered.
+  const passwordMatches = await bcrypt.compare(password, user?.password ?? (await getDummyHash()));
+  if (!user || !passwordMatches) {
     throw AppError.unauthorized('Invalid email or password');
   }
   const tokens = await startSession(user.id);

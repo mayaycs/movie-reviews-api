@@ -1,11 +1,9 @@
 import { z } from 'zod';
+import { objectId, paginationQueryShape } from './common.schema';
 
 /** Earliest commercially screened film (1888); allow announced films a few years ahead. */
 export const MIN_RELEASE_YEAR = 1888;
 export const MAX_RELEASE_YEAR = new Date().getFullYear() + 5;
-export const MAX_PAGE_LIMIT = 100;
-
-const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ObjectId');
 
 const nonEmptyString = (field: string, max: number) =>
   z
@@ -44,9 +42,6 @@ export const updateMovieSchema = createMovieSchema
 
 const optionalQueryString = (field: string) => z.string().trim().min(1, `${field} must not be empty`).max(100).optional();
 
-const positiveIntFromQuery = (field: string) =>
-  z.coerce.number({ error: `${field} must be a number` }).int(`${field} must be an integer`).min(1, `${field} must be at least 1`);
-
 export const listMoviesQuerySchema = z.object({
   /** Case-insensitive exact match against any of the movie's genres. */
   genre: optionalQueryString('genre'),
@@ -58,8 +53,7 @@ export const listMoviesQuerySchema = z.object({
     .optional(),
   /** Case-insensitive substring match on title or director. */
   search: optionalQueryString('search'),
-  page: positiveIntFromQuery('page').default(1),
-  limit: positiveIntFromQuery('limit').max(MAX_PAGE_LIMIT, `limit must be at most ${MAX_PAGE_LIMIT}`).default(10),
+  ...paginationQueryShape,
 });
 
 export type MovieIdParams = z.infer<typeof movieIdParamsSchema>;

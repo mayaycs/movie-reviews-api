@@ -48,6 +48,25 @@ describe('resolveError', () => {
     });
   });
 
+  it.each([
+    ['status', 413, 'request entity too large'],
+    ['statusCode', 415, 'unsupported charset "UTF-7"'],
+  ])('passes through a 4xx carried on `%s` (%d)', (key, code, message) => {
+    const err = Object.assign(new Error(message), { [key]: code, expose: true });
+    expect(resolveError(err)).toEqual({ status: code, body: { message } });
+  });
+
+  it('hides the message of a 4xx error not marked as exposable', () => {
+    const err = Object.assign(new Error('internal detail'), { status: 400 });
+    expect(resolveError(err)).toEqual({ status: 400, body: { message: 'Bad Request' } });
+  });
+
+  it('does not pass through 5xx or bogus status values', () => {
+    expect(resolveError(Object.assign(new Error('x'), { status: 503, expose: true })).status).toBe(500);
+    expect(resolveError(Object.assign(new Error('x'), { status: '413' })).status).toBe(500);
+    expect(resolveError(Object.assign(new Error('x'), { statusCode: 200 })).status).toBe(500);
+  });
+
   it('maps unknown errors to a generic 500 without leaking internals', () => {
     expect(resolveError(new Error('secret db password'))).toEqual({
       status: 500,
