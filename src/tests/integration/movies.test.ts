@@ -251,6 +251,78 @@ describe('GET /api/movies', () => {
   });
 });
 
+describe('GET /api/movies/by-title/:title', () => {
+  const byTitle = (title: string) => request(app).get(`/api/movies/by-title/${encodeURIComponent(title)}`);
+  const titlesAndYears = (res: request.Response) =>
+    res.body.movies.map((m: { title: string; releaseYear: number }) => `${m.title} (${m.releaseYear})`);
+
+  beforeEach(async () => {
+    const { token } = await registerUser();
+    await createMovie(token, { ...inception, title: 'Dune', releaseYear: 1984, director: 'David Lynch' });
+    await createMovie(token, { ...inception, title: 'Dune', releaseYear: 2021, director: 'Denis Villeneuve' });
+    await createMovie(token, { ...inception, title: 'Dune: Part Two', releaseYear: 2024, director: 'Denis Villeneuve' });
+    await createMovie(token, inception);
+  });
+
+  it('200: is public and returns the exactly matching movie with full details', async () => {
+    const res = await byTitle('Inception');
+    expect(res.status).toBe(200);
+    expect(res.body.movies).toHaveLength(1);
+    expect(res.body.movies[0]).toMatchObject({ ...inception, averageRating: 0, reviewsCount: 0 });
+  });
+
+  it('matches case-insensitively and ignores surrounding spaces', async () => {
+    const res = await byTitle('  inCEPtion ');
+    expect(res.status).toBe(200);
+    expect(titlesAndYears(res)).toEqual(['Inception (2010)']);
+  });
+
+  it('returns every movie with that exact title (e.g. remakes), newest release first', async () => {
+    const res = await byTitle('dune');
+    expect(res.status).toBe(200);
+    // Exact match only: "Dune: Part Two" is not included.
+    expect(titlesAndYears(res)).toEqual(['Dune (2021)', 'Dune (1984)']);
+  });
+
+  it('404: no movie with that exact title (partial titles do not match)', async () => {
+    for (const title of ['Incep', 'Inception 2', 'Nonexistent']) {
+      const res = await byTitle(title);
+      expect(res.status).toBe(404);
+      expect(res.body.message).toBe(`No movie found with title "${title}"`);
+    }
+  });
+
+  it('treats regex characters in the title literally', async () => {
+    expect((await byTitle('.*')).status).toBe(404);
+    expect((await byTitle('Dune|Inception')).status).toBe(404);
+  });
+
+  it('handles titles containing slashes and special characters', async () => {
+    const { token } = await registerUser('slash@example.com');
+    await createMovie(token, { ...inception, title: 'Face/Off', releaseYear: 1997 });
+    await createMovie(token, { ...inception, title: 'What? (Part 1) #2', releaseYear: 2001 });
+    expect(titlesAndYears(await byTitle('Face/Off'))).toEqual(['Face/Off (1997)']);
+    expect(titlesAndYears(await byTitle('What? (Part 1) #2'))).toEqual(['What? (Part 1) #2 (2001)']);
+  });
+
+  it('works for a movie titled "Reviews" (not confused with the reviews route)', async () => {
+    const { token } = await registerUser('reviews@example.com');
+    await createMovie(token, { ...inception, title: 'Reviews', releaseYear: 2015 });
+    const res = await byTitle('Reviews');
+    expect(res.status).toBe(200);
+    expect(titlesAndYears(res)).toEqual(['Reviews (2015)']);
+  });
+
+  it.each([
+    ['blank title', '   '],
+    ['title too long', 'x'.repeat(201)],
+  ])('400: %s', async (_label, title) => {
+    const res = await byTitle(title);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Validation failed');
+  });
+});
+
 describe('GET /api/movies/:id', () => {
   it('200: is public and returns the movie', async () => {
     const { token } = await registerUser();
@@ -431,6 +503,8 @@ describe('Swagger docs', () => {
     expect(res.status).toBe(200);
     expect(Object.keys(res.body.paths['/api/movies'])).toEqual(expect.arrayContaining(['get', 'post']));
     expect(Object.keys(res.body.paths['/api/movies/{id}'])).toEqual(expect.arrayContaining(['get', 'put', 'delete']));
+    expect(Object.keys(res.body.paths['/api/movies/by-title/{title}'])).toEqual(['get']);
+    expect(res.body.paths['/api/movies/by-title/{title}'].get.security).toBeUndefined();
     expect(res.body.paths['/api/movies'].post.security).toEqual([{ bearerAuth: [] }]);
   });
 

@@ -170,6 +170,15 @@ GET {{baseUrl}}/api/movies?genre=crime&year=1995
 ### Get movie details (public). Expect: 200, includes cast, description, averageRating, reviewsCount
 GET {{baseUrl}}/api/movies/{{movieId}}
 
+### Get movies by exact title (case-insensitive; all matches, e.g. remakes). Expect: 200 { movies: [Inception] }
+GET {{baseUrl}}/api/movies/by-title/inception
+
+### Titles with spaces or special characters must be URL-encoded. Expect: 404 (no such title)
+GET {{baseUrl}}/api/movies/by-title/The%20Dark%20Knight
+
+### Partial titles don't match here (use ?search= instead). Expect: 404
+GET {{baseUrl}}/api/movies/by-title/Incep
+
 ### Get a movie with a malformed id. Expect: 400
 GET {{baseUrl}}/api/movies/not-an-id
 

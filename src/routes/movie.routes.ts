@@ -6,6 +6,7 @@ import {
   createMovieSchema,
   listMoviesQuerySchema,
   movieIdParamsSchema,
+  movieTitleParamsSchema,
   updateMovieSchema,
 } from '../schemas/movie.schema';
 
@@ -168,6 +169,44 @@ const router = Router();
  */
 router.post('/', verifyAccessToken, validate({ body: createMovieSchema }), movieController.create);
 router.get('/', validate({ query: listMoviesQuerySchema }), movieController.list);
+
+/**
+ * @openapi
+ * /api/movies/by-title/{title}:
+ *   get:
+ *     summary: Get movies by exact title
+ *     description: >
+ *       Public. Case-insensitive exact match on the title (surrounding spaces ignored);
+ *       use `GET /api/movies?search=` for partial matches. Titles aren't unique (e.g. remakes),
+ *       so all matching movies are returned, newest release first. URL-encode the title
+ *       (e.g. `Face%2FOff`).
+ *     tags: [Movies]
+ *     parameters:
+ *       - in: path
+ *         name: title
+ *         required: true
+ *         description: The movie title (URL-encoded)
+ *         schema: { type: string, minLength: 1, maxLength: 200, example: Inception }
+ *     responses:
+ *       200:
+ *         description: The matching movies (at least one)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 movies:
+ *                   type: array
+ *                   items: { $ref: '#/components/schemas/Movie' }
+ *       400: { $ref: '#/components/responses/ValidationError' }
+ *       404:
+ *         description: No movie has this title
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ */
+// Two path segments, so it can never collide with `/:id`.
+router.get('/by-title/:title', validate({ params: movieTitleParamsSchema }), movieController.getByTitle);
 
 /**
  * @openapi

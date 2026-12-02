@@ -44,6 +44,23 @@ export async function listMovies({ genre, year, search, page, limit }: ListMovie
   return { movies, pagination: buildPagination(page, limit, total) };
 }
 
+/**
+ * Finds movies by exact title (case-insensitive). Titles aren't unique (remakes,
+ * e.g. "Dune" 1984 / 2021), so every match is returned, newest release first.
+ * Throws 404 if none match.
+ */
+export async function getMoviesByTitle(title: string): Promise<MovieDocument[]> {
+  const movies = await Movie.find({ title: { $regex: `^${escapeRegex(title)}$`, $options: 'i' } }).sort({
+    releaseYear: -1,
+    createdAt: -1,
+    _id: -1,
+  });
+  if (movies.length === 0) {
+    throw AppError.notFound(`No movie found with title "${title}"`);
+  }
+  return movies;
+}
+
 export async function getMovieById(id: string): Promise<MovieDocument> {
   const movie = await Movie.findById(id);
   if (!movie) {

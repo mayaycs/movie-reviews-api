@@ -40,9 +40,14 @@ const cast = z
 
 export const movieIdParamsSchema = z.object({ id: objectId });
 
+const title = nonEmptyString('title', 200);
+
+/** `:title` route param (already URL-decoded by Express). */
+export const movieTitleParamsSchema = z.object({ title });
+
 // z.object strips unknown keys, so clients cannot set createdBy / averageRating / reviewsCount.
 export const createMovieSchema = z.object({
-  title: nonEmptyString('title', 200),
+  title,
   releaseYear,
   genre,
   director: nonEmptyString('director', 100),
@@ -71,6 +76,7 @@ export const listMoviesQuerySchema = z.object({
 });
 
 export type MovieIdParams = z.infer<typeof movieIdParamsSchema>;
+export type MovieTitleParams = z.infer<typeof movieTitleParamsSchema>;
 export type CreateMovieInput = z.infer<typeof createMovieSchema>;
 export type UpdateMovieInput = z.infer<typeof updateMovieSchema>;
 export type ListMoviesQuery = z.infer<typeof listMoviesQuerySchema>;

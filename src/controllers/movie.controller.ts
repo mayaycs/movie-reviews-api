@@ -1,5 +1,11 @@
 import type { Request, Response } from 'express';
-import type { CreateMovieInput, ListMoviesQuery, MovieIdParams, UpdateMovieInput } from '../schemas/movie.schema';
+import type {
+  CreateMovieInput,
+  ListMoviesQuery,
+  MovieIdParams,
+  MovieTitleParams,
+  UpdateMovieInput,
+} from '../schemas/movie.schema';
 import * as movieService from '../services/movie.service';
 import { requireUserId } from '../utils/requireUserId';
 
@@ -15,6 +21,11 @@ export async function list(req: Request, res: Response): Promise<void> {
   // Express types req.query as ParsedQs; `validate` has replaced it with the parsed Zod output.
   const result = await movieService.listMovies(req.query as unknown as ListMoviesQuery);
   res.status(200).json(result);
+}
+
+export async function getByTitle(req: MovieRequest<MovieTitleParams>, res: Response): Promise<void> {
+  const movies = await movieService.getMoviesByTitle(req.params.title);
+  res.status(200).json({ movies });
 }
 
 export async function getById(req: MovieRequest<MovieIdParams>, res: Response): Promise<void> {

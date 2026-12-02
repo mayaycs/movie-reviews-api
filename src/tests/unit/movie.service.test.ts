@@ -60,6 +60,25 @@ describe('movie.service', () => {
     });
   });
 
+  describe('getMoviesByTitle', () => {
+    it('returns exact (case-insensitive) matches, newest release first', async () => {
+      await movieService.createMovie({ ...movieData, title: 'Dune', releaseYear: 1984 }, ownerId);
+      await movieService.createMovie({ ...movieData, title: 'DUNE', releaseYear: 2021 }, ownerId);
+      await movieService.createMovie({ ...movieData, title: 'Dune: Part Two', releaseYear: 2024 }, ownerId);
+      const movies = await movieService.getMoviesByTitle('dune');
+      expect(movies.map((m) => m.releaseYear)).toEqual([2021, 1984]);
+    });
+
+    it('escapes regex metacharacters', async () => {
+      await movieService.createMovie({ ...movieData, title: 'Inception' }, ownerId);
+      await expectAppError(movieService.getMoviesByTitle('Incep.*'), 404);
+    });
+
+    it('throws 404 when nothing matches', async () => {
+      await expectAppError(movieService.getMoviesByTitle('Nope'), 404);
+    });
+  });
+
   describe('getMovieById', () => {
     it('throws 404 when the movie does not exist', async () => {
       await expectAppError(movieService.getMovieById(new Types.ObjectId().toString()), 404);

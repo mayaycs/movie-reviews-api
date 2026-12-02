@@ -153,12 +153,14 @@ Base path: `/api`. 🔒 = requires `Authorization: Bearer <accessToken>`. 👤 =
 | ------ | ----------------- | ------ | ------- | --------------------------------------------------------------------------- |
 | GET    | `/api/movies`     |        | 200     | List movies, newest first. Query: `genre`, `year`, `search`, `page`, `limit` |
 | POST   | `/api/movies`     | 🔒     | 201     | Create a movie (caller becomes `createdBy`)                                 |
+| GET    | `/api/movies/by-title/:title` |  | 200 | Movies whose title matches **exactly** (case-insensitive), newest release first; `404` if none |
 | GET    | `/api/movies/:id` |        | 200     | Movie details incl. `averageRating` and `reviewsCount` (total reviews)     |
 | PUT    | `/api/movies/:id` | 🔒 👤 | 200     | Partially update a movie                                                    |
 | DELETE | `/api/movies/:id` | 🔒 👤 | 204     | Delete a movie **and all of its reviews**                                   |
 
 - `genre` — case-insensitive exact match against any of the movie's genres
 - `search` — case-insensitive substring match on title, director or any cast member
+- `by-title/:title` — exact title lookup. Titles aren't unique (e.g. *Dune* 1984 and 2021), so it returns `{ movies: [...] }` with every match. URL-encode the title (`/api/movies/by-title/The%20Dark%20Knight`).
 - `page` ≥ 1 (default 1), `limit` 1–100 (default 10). List responses include `pagination: { page, limit, total, totalPages }`.
 
 Movie fields:
