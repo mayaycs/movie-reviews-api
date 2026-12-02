@@ -18,13 +18,13 @@ Maintain strict separation of concerns across directories (designed to plug in a
 
 ## Domain & Business Logic Decisions
 - **Users:** `email` (unique), `password` (hashed), `refreshTokens` (string array for rotation).
-- **Movies:** `title`, `releaseYear`, `genre`, `director`, `actors` (string[]), `description`, `owner` (User ObjectId ref), `averageRating` (number, default 0), `reviewsCount` (number, default 0).
+- **Movies:** `title` (string), `releaseYear` (number), `genre` (string[], at least one), `director` (string), `synopsis` (string, optional), `createdBy` (User ObjectId ref — the owner), `averageRating` (number, default 0), `reviewsCount` (number, default 0), plus `createdAt`/`updatedAt` timestamps.
 - **Reviews:** `movieId` (Movie ObjectId ref), `userId` (User ObjectId ref), `rating` (1-5), `comment` (string). Enforce 1 review per user per movie.
 - **Rating Sync:** Whenever a review is created, updated, or deleted, recalculate and update `averageRating` and `reviewsCount` on the parent Movie document (handle 0 reviews safely -> `averageRating: 0`, never `NaN`).
 - **Permissions:**
   - `GET` endpoints (movies, movie details, movie reviews) are public.
   - `POST` endpoints (create movie, create review) require valid JWT (`401 Unauthorized` if missing/invalid).
-  - `PUT` / `DELETE` endpoints require valid JWT AND `owner`/`userId` match (`403 Forbidden` if not owner).
+  - `PUT` / `DELETE` endpoints require valid JWT AND `createdBy` (movies) / `userId` (reviews) match (`403 Forbidden` if not owner).
 
 ## Workflow & Engineering Discipline (TDD)
 - Build feature by feature, layer by layer (`Model -> Service -> Controller -> Route -> Swagger`).
